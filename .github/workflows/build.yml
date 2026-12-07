@@ -1,0 +1,42 @@
+name: Compilar mods tModLoader
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Descomprimir fuentes
+        run: |
+          ls -la
+          unzip -o ./*.zip -d fuente
+          ls -R fuente
+      - name: Instalar tModLoader con steamcmd
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y lib32gcc-s1
+          mkdir steam && cd steam
+          curl -sL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar xz
+          ./steamcmd.sh +force_install_dir /home/runner/tml +login anonymous +app_update 1281930 validate +quit
+      - name: Preparar ModSources
+        run: |
+          mkdir -p /home/runner/tmlsave/ModSources
+          cp -r fuente/InfiniteLives fuente/Damage999 /home/runner/tmlsave/ModSources/
+      - name: Compilar mods
+        run: |
+          cd /home/runner/tml
+          for m in InfiniteLives Damage999; do
+            dotnet tModLoader.dll -build /home/runner/tmlsave/ModSources/$m -tmlsavedirectory /home/runner/tmlsave || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mods-tmod
+          path: |
+            /home/runner/tmlsave/Mods/*.tmod
+            /home/runner/tmlsave/Logs/*.log
