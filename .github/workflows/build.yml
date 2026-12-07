@@ -126,15 +126,32 @@ jobs:
           sudo apt-get install -y lib32gcc-s1
           mkdir steam && cd steam
           curl -sL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar xz
-          ./steamcmd.sh +force_install_dir /home/runner/tml +login anonymous +app_update 1281930 validate +quit
-          ls /home/runner/tml | head -50
+          ./steamcmd.sh +force_install_dir /home/runner/tml +login anonymous +app_update 1281930 validate +quit || true
+          echo "--- contenido de tml ---"
+          ls -la /home/runner/tml || true
+          find /home/runner -iname "tModLoader.dll" 2>/dev/null | head
+      - name: Plan B - bajar tModLoader desde GitHub
+        run: |
+          if [ -z "$(find /home/runner -iname tModLoader.dll 2>/dev/null | head -1)" ]; then
+            echo "steamcmd no dejo tModLoader.dll, bajando desde GitHub"
+            mkdir -p /home/runner/tml
+            curl -fL -o tml.zip https://github.com/tModLoader/tModLoader/releases/latest/download/tModLoader.zip
+            unzip -q -o tml.zip -d /home/runner/tml
+            find /home/runner/tml -iname "tModLoader.dll" | head
+          else
+            echo "tModLoader.dll ya existe, no hace falta el plan B"
+          fi
       - name: Compilar mods
         run: |
-          cd /home/runner/tml
+          DLL=$(find /home/runner -iname "tModLoader.dll" 2>/dev/null | head -1)
+          echo "Usando: $DLL"
+          cd "$(dirname "$DLL")"
           for m in InfiniteLives Damage999; do
-            dotnet tModLoader.dll -build /home/runner/tmlsave/ModSources/$m -tmlsavedirectory /home/runner/tmlsave || true
+            echo "=== compilando $m ==="
+            dotnet tModLoader.dll -build /home/runner/tmlsave/ModSources/$m -tmlsavedirectory /home/runner/tmlsave || echo "FALLO $m"
           done
-          ls -R /home/runner/tmlsave | head -80
+          echo "--- resultado ---"
+          find /home/runner/tmlsave -type f \( -name "*.tmod" -o -name "*.log" \) | head -40
       - uses: actions/upload-artifact@v4
         if: always()
         with:
