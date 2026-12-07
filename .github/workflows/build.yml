@@ -1,0 +1,144 @@
+name: Compilar mods tModLoader
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Crear fuentes de los mods
+        run: |
+          mkdir -p /home/runner/tmlsave/ModSources && cd /home/runner/tmlsave/ModSources
+          mkdir -p InfiniteLives Damage999
+          cat > InfiniteLives/InfiniteLives.csproj <<'FIN0'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <Import Project="..\tModLoader.targets" />
+            <PropertyGroup>
+              <AssemblyName>InfiniteLives</AssemblyName>
+              <TargetFramework>net8.0</TargetFramework>
+              <PlatformTarget>AnyCPU</PlatformTarget>
+              <LangVersion>latest</LangVersion>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="tModLoader.CodeAssist" Version="0.1.*" />
+            </ItemGroup>
+          </Project>
+          FIN0
+          cat > InfiniteLives/build.txt <<'FIN1'
+          displayName = Vidas Infinitas
+          author = Tu
+          version = 1.0
+          FIN1
+          cat > InfiniteLives/description.txt <<'FIN2'
+          Salud infinita: no mueres nunca.
+          FIN2
+          cat > InfiniteLives/InfiniteLives.cs <<'FIN3'
+          namespace InfiniteLives
+          {
+              public class InfiniteLives : Terraria.ModLoader.Mod { }
+          }
+          FIN3
+          cat > InfiniteLives/InfiniteLivesPlayer.cs <<'FIN4'
+          using Terraria;
+          using Terraria.DataStructures;
+          using Terraria.ModLoader;
+
+          namespace InfiniteLives
+          {
+              public class InfiniteLivesPlayer : ModPlayer
+              {
+                  public override void PostUpdate()
+                  {
+                      if (!Player.dead && Player.statLife < Player.statLifeMax2)
+                          Player.statLife = Player.statLifeMax2;
+                  }
+
+                  public override bool PreKill(double damage, int hitDirection, bool pvp, ref bool playSound, ref bool genDust, ref PlayerDeathReason damageSource)
+                  {
+                      Player.statLife = Player.statLifeMax2;
+                      return false; // cancela la muerte
+                  }
+              }
+          }
+          FIN4
+          cat > Damage999/Damage999.csproj <<'FIN5'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <Import Project="..\tModLoader.targets" />
+            <PropertyGroup>
+              <AssemblyName>Damage999</AssemblyName>
+              <TargetFramework>net8.0</TargetFramework>
+              <PlatformTarget>AnyCPU</PlatformTarget>
+              <LangVersion>latest</LangVersion>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="tModLoader.CodeAssist" Version="0.1.*" />
+            </ItemGroup>
+          </Project>
+          FIN5
+          cat > Damage999/build.txt <<'FIN6'
+          displayName = Dano 999
+          author = Tu
+          version = 1.0
+          FIN6
+          cat > Damage999/description.txt <<'FIN7'
+          Todos tus ataques hacen 999 de dano.
+          FIN7
+          cat > Damage999/Damage999.cs <<'FIN8'
+          namespace Damage999
+          {
+              public class Damage999 : Terraria.ModLoader.Mod { }
+          }
+          FIN8
+          cat > Damage999/Damage999Player.cs <<'FIN9'
+          using Terraria;
+          using Terraria.ModLoader;
+
+          namespace Damage999
+          {
+              public class Damage999Player : ModPlayer
+              {
+                  private const int Dano = 999;
+
+                  // Golpes con armas cuerpo a cuerpo.
+                  public override void ModifyHitNPCWithItem(Item item, NPC target, ref NPC.HitModifiers modifiers)
+                  {
+                      modifiers.SourceDamage.Base += Dano;
+                      modifiers.DefenseEffectiveness *= 0f;
+                  }
+
+                  // Golpes con proyectiles (flechas, magia, etc.).
+                  public override void ModifyHitNPCWithProj(Projectile proj, NPC target, ref NPC.HitModifiers modifiers)
+                  {
+                      modifiers.SourceDamage.Base += Dano;
+                      modifiers.DefenseEffectiveness *= 0f;
+                  }
+              }
+          }
+          FIN9
+          find . -type f
+      - name: Instalar tModLoader con steamcmd
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y lib32gcc-s1
+          mkdir steam && cd steam
+          curl -sL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar xz
+          ./steamcmd.sh +force_install_dir /home/runner/tml +login anonymous +app_update 1281930 validate +quit
+          ls /home/runner/tml | head -50
+      - name: Compilar mods
+        run: |
+          cd /home/runner/tml
+          for m in InfiniteLives Damage999; do
+            dotnet tModLoader.dll -build /home/runner/tmlsave/ModSources/$m -tmlsavedirectory /home/runner/tmlsave || true
+          done
+          ls -R /home/runner/tmlsave | head -80
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mods-tmod
+          path: |
+            /home/runner/tmlsave/Mods/*.tmod
+            /home/runner/tmlsave/Logs/*.log
